@@ -53,9 +53,17 @@ const styles = StyleSheet.create({
   tabBar: {
     position: 'absolute',
     bottom: 25,
-    left: '50%',
-    marginLeft: -150, // Half of width to dead-center
-    width: 300,
+    ...Platform.select({
+      web: {
+        width: 300,
+        left: '50%',
+        marginLeft: -150,
+      },
+      default: {
+        left: '15%',
+        right: '15%',
+      }
+    }),
     elevation: 0,
     backgroundColor: '#EADCDC',
     borderRadius: 35,
