@@ -108,12 +108,13 @@ export default function HomeScreen() {
         } as any);
       }
 
-      formData.append('model', 'whisper-large-v3');
+      const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
+      const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
-      const res = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/transcribe-audio`, {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${process.env.EXPO_PUBLIC_GROQ_API_KEY}`,
+          Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
         },
         body: formData,
       });
@@ -121,7 +122,7 @@ export default function HomeScreen() {
       const data = await res.json();
       
       if (data.error) {
-        Alert.alert("Transcription Error", data.error.message);
+        Alert.alert("Transcription Error", data.error);
       } else if (data.text) {
         setSubject((prev) => (prev ? `${prev} ${data.text}` : data.text));
       }
