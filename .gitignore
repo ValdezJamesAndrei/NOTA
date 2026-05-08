@@ -40,3 +40,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Supabase CLI binary and temp files
+supabase.exe
+supabase/.temp/
