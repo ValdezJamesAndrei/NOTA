@@ -1,76 +1,33 @@
 import { supabase } from './supabase';
-import { Alert } from 'react-native';
 
-const GROQ_API_KEY = process.env.EXPO_PUBLIC_GROQ_API_KEY;
+const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 export async function generateQuizForNote(noteId: string, title: string, subject: string, userId: string) {
   try {
-    const prompt = `
-      You are an expert teacher creating a quiz based on the following student note.
-      Note Title: ${title}
-      Note Content: ${subject}
-      
-      Generate exactly 5 questions based ONLY on the content above. 
-      3 must be 'multiple-choice' and 2 must be 'identification' (short answer).
-      
-      Return ONLY a JSON object with a "questions" array containing this exact structure:
-      {
-        "questions": [
-          {
-            "type": "multiple-choice",
-            "question_text": "...",
-            "options": ["...", "...", "...", "..."],
-            "correct_answer": "..."
-          },
-          {
-            "type": "identification",
-            "question_text": "...",
-            "correct_answer": "..."
-          }
-        ]
-      }
-    `;
-
-    const response = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+    // Call the Supabase Edge Function (GROQ_API_KEY never leaves the server)
+    const response = await fetch(`${SUPABASE_URL}/functions/v1/generate-quiz`, {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${GROQ_API_KEY}`,
-        'Content-Type': 'application/json'
+        'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        model: "llama-3.1-8b-instant",
-        messages: [{ role: "user", content: prompt }],
-        response_format: { type: "json_object" }, 
-        temperature: 0.3
-      })
+      body: JSON.stringify({ noteId, title, subject, userId }),
     });
 
-    const data = await response.json();
-    
-    if (data.error) {
-       return { error: "Groq API Error: " + JSON.stringify(data.error) };
+    const result = await response.json();
+
+    if (result.error) {
+      return { error: result.error };
     }
 
-    let contentString = data.choices?.[0]?.message?.content;
-    
-    if (!contentString) {
-        return { error: "Groq Output Error. No content returned: " + JSON.stringify(data) };
+    const questions = result.questions;
+
+    if (!questions || questions.length === 0) {
+      return { error: 'No questions were generated.' };
     }
 
-    if (contentString.includes('```json')) {
-        contentString = contentString.split('```json')[1].split('```')[0].trim();
-    } else if (contentString.includes('```')) {
-        contentString = contentString.split('```')[1].split('```')[0].trim();
-    }
-
-    let questions;
-    try {
-        questions = JSON.parse(contentString);
-        if (questions.questions) questions = questions.questions;
-    } catch (e: any) {
-        return { error: "JSON Parse Error: " + e.message + "\n\nRaw text: " + contentString };
-    }
-
+    // Save quiz record to Supabase
     const { data: quiz, error: quizError } = await supabase
       .from('quizzes')
       .insert({
@@ -83,7 +40,7 @@ export async function generateQuizForNote(noteId: string, title: string, subject
       .single();
 
     if (quizError || !quiz) {
-      return { error: "Supabase Quiz Error: " + (quizError?.message || "Unknown") };
+      return { error: 'Supabase Quiz Error: ' + (quizError?.message || 'Unknown') };
     }
 
     const questionsToInsert = questions.map((q: any) => ({
@@ -91,7 +48,7 @@ export async function generateQuizForNote(noteId: string, title: string, subject
       type: q.type,
       question_text: q.question_text,
       options: q.options || null,
-      correct_answer: q.correct_answer
+      correct_answer: q.correct_answer,
     }));
 
     const { error: questionsError } = await supabase
@@ -99,11 +56,11 @@ export async function generateQuizForNote(noteId: string, title: string, subject
       .insert(questionsToInsert);
 
     if (questionsError) {
-      return { error: "Supabase Questions Error: " + questionsError.message };
+      return { error: 'Supabase Questions Error: ' + questionsError.message };
     }
-    
+
     return { success: true, quiz };
   } catch (error: any) {
-    return { error: "Critical Quiz Error: " + (error.message || String(error)) };
+    return { error: 'Critical Quiz Error: ' + (error.message || String(error)) };
   }
 }
