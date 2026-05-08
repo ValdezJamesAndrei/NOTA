@@ -1,16 +1,37 @@
-import React from 'react';
-import { StyleSheet, View, Text, SafeAreaView, ScrollView, TouchableOpacity } from 'react-native';
+import React, { useState, useEffect } from 'react';
+import { StyleSheet, View, Text, SafeAreaView, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, router } from 'expo-router';
 import { FontAwesome } from '@expo/vector-icons';
 import { NeomorphicView } from '../../components/Neomorphic';
+import { supabase } from '../../lib/supabase';
 
 export default function QuizResultsScreen() {
-  const { id, score, total } = useLocalSearchParams();
+  const { id, score, total, answers } = useLocalSearchParams();
+  const [questions, setQuestions] = useState<any[]>([]);
+  const [loadingQuestions, setLoadingQuestions] = useState(true);
   
   const scoreNum = parseInt(score as string) || 0;
   const totalNum = parseInt(total as string) || 1;
   const percentage = (scoreNum / totalNum) * 100;
   const passed = percentage >= 50;
+
+  const parsedAnswers = answers ? JSON.parse(answers as string) : {};
+
+  useEffect(() => {
+    if (id) {
+      fetchQuestions();
+    }
+  }, [id]);
+
+  const fetchQuestions = async () => {
+    setLoadingQuestions(true);
+    const { data } = await supabase
+      .from('quiz_questions')
+      .select('*')
+      .eq('quiz_id', id);
+    if (data) setQuestions(data);
+    setLoadingQuestions(false);
+  };
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -49,6 +70,49 @@ export default function QuizResultsScreen() {
               : "Don't worry! Review your note again and try retaking the quiz to improve your score."}
           </Text>
         </NeomorphicView>
+
+        <Text style={[styles.resultsLabel, { marginTop: 30 }]}>Quiz Review:</Text>
+        
+        {loadingQuestions ? (
+          <ActivityIndicator size="small" color="#FF9B9B" style={{ marginVertical: 20 }} />
+        ) : (
+          questions.map((q, index) => {
+            const userAnswer = parsedAnswers[q.id] || "";
+            let isCorrect = false;
+            
+            if (q.type === 'multiple-choice') {
+              isCorrect = userAnswer === q.correct_answer;
+            } else {
+              isCorrect = userAnswer.toLowerCase().trim() === q.correct_answer.toLowerCase().trim();
+            }
+
+            return (
+              <NeomorphicView key={q.id} style={styles.reviewCard}>
+                <Text style={styles.reviewQuestionText}>{index + 1}. {q.question_text}</Text>
+                
+                <View style={styles.answerRow}>
+                  <Text style={styles.answerLabel}>Your Answer: </Text>
+                  <Text style={[styles.answerValue, { color: isCorrect ? '#4CAF50' : '#FF6B6B' }]}>
+                    {userAnswer || "No answer provided"}
+                  </Text>
+                  <FontAwesome 
+                    name={isCorrect ? "check-circle" : "times-circle"} 
+                    size={14} 
+                    color={isCorrect ? '#4CAF50' : '#FF6B6B'} 
+                    style={{ marginLeft: 5 }}
+                  />
+                </View>
+
+                {!isCorrect && (
+                  <View style={styles.answerRow}>
+                    <Text style={styles.answerLabel}>Correct Answer: </Text>
+                    <Text style={styles.correctAnswerValue}>{q.correct_answer}</Text>
+                  </View>
+                )}
+              </NeomorphicView>
+            );
+          })
+        )}
 
         <View style={styles.actionButtonsContainer}>
           <TouchableOpacity 
@@ -196,5 +260,36 @@ const styles = StyleSheet.create({
     color: '#333',
     fontWeight: 'bold',
     fontSize: 14,
+  },
+  reviewCard: {
+    padding: 15,
+    borderRadius: 15,
+    marginBottom: 15,
+  },
+  reviewQuestionText: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#000',
+    marginBottom: 10,
+    lineHeight: 20,
+  },
+  answerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 5,
+  },
+  answerLabel: {
+    fontSize: 12,
+    color: '#555',
+    fontWeight: '500',
+  },
+  answerValue: {
+    fontSize: 12,
+    fontWeight: 'bold',
+  },
+  correctAnswerValue: {
+    fontSize: 12,
+    fontWeight: 'bold',
+    color: '#333',
   },
 });
