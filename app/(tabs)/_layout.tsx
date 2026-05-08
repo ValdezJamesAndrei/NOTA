@@ -60,8 +60,8 @@ const styles = StyleSheet.create({
         transform: [{ translateX: -150 }],
       },
       default: {
-        width: 300,
-        alignSelf: 'center',
+        left: '15%',
+        right: '15%',
       }
     }),
     elevation: 0,
