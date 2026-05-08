@@ -57,11 +57,11 @@ const styles = StyleSheet.create({
       web: {
         width: 300,
         left: '50%',
-        marginLeft: -150,
+        transform: [{ translateX: -150 }],
       },
       default: {
-        left: '15%',
-        right: '15%',
+        width: 300,
+        alignSelf: 'center',
       }
     }),
     elevation: 0,
